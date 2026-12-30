@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Asset Importer",
     "author": "Drune",
-    "version": (2, 0, 0),
+    "version": (2, 1, 0),
     "blender": (4, 0, 0),
     "location": "View3D > Sidebar > Asset Importer",
     "description": "Import a model ZIP or batch-import a folder tree of FBX/glTF assets, auto-build a Node Wrangler-style PBR material, arrange results on a grid, and preview texture-only folders on spheres",
@@ -311,6 +311,21 @@ def _import_blend(filepath):
         collection.objects.link(obj)
         new_objects.append(obj)
     return new_objects
+
+
+def _import_model(filepath, scale):
+    objects = _call_importer(filepath)
+    if scale != 1.0:
+        # Scale around the file origin. Children inherit the transform once.
+        imported = set(objects)
+        for obj in objects:
+            if obj.parent not in imported:
+                obj.location *= scale
+                obj.delta_location *= scale
+                obj.scale *= scale
+        # Layout reads world-space bounds immediately after import.
+        bpy.context.view_layer.update()
+    return objects
 
 
 def _call_importer(filepath):
@@ -669,6 +684,7 @@ _BATCH_ORPHAN_PURGE_INTERVAL = 25  # reclaim memory from failed/partial imports 
 _batch_run = {
     "queue": deque(),
     "root": None,
+    "scale": 1.0,
     "layout_cursor_x": 0.0,
     "layout_cursor_y": 0.0,
     "layout_row_depth": 0.0,
@@ -772,7 +788,7 @@ def _apply_auto_layout(imported_objects, mesh_objects, spacing, max_row_width):
 def _process_one_batch_model(scene, model_path):
     before_objects = set(bpy.data.objects)
     try:
-        imported_objects = _call_importer(model_path)
+        imported_objects = _import_model(model_path, _batch_run["scale"])
         if not imported_objects:
             raise RuntimeError("Importer produced no objects")
 
@@ -1018,6 +1034,7 @@ class ASSETIMPORTER_OT_batch_import(Operator):
         state.start_time = time.time()
         state.elapsed = 0.0
 
+        _batch_run["scale"] = scene.asset_importer_scale
         _batch_run["root"] = Path(root)
         _batch_run["queue"] = deque(queue_items)
         _batch_run["layout_cursor_x"] = 0.0
@@ -1107,7 +1124,7 @@ class ASSETIMPORTER_OT_import_zip(Operator):
         import_errors = []
         for model_path in selected_models:
             try:
-                imported_objects.extend(_call_importer(model_path))
+                imported_objects.extend(_import_model(model_path, scene.asset_importer_scale))
             except Exception as exc:
                 import_errors.append(f"{model_path.name}: {exc}")
 
@@ -1163,6 +1180,10 @@ class ASSETIMPORTER_PT_panel(Panel):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
+
+        scale_row = layout.row()
+        scale_row.enabled = not context.window_manager.asset_importer_batch.is_running
+        scale_row.prop(scene, "asset_importer_scale")
 
         col = layout.column(align=True)
         col.prop(scene, "asset_importer_zip_path", text="ZIP")
@@ -1271,6 +1292,14 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
 
+    bpy.types.Scene.asset_importer_scale = FloatProperty(
+        name="Import Scale",
+        description="Multiply model sizes and offsets for ZIP and folder imports before grid placement",
+        default=1.0,
+        min=0.000001,
+        soft_max=100.0,
+        precision=6,
+    )
     bpy.types.Scene.asset_importer_zip_path = StringProperty(
         name="ZIP File",
         description="ZIP archive containing a 3D model and texture maps",
@@ -1349,6 +1378,7 @@ def unregister():
         del bpy.types.WindowManager.asset_importer_batch
 
     for prop_name in (
+        "asset_importer_scale",
         "asset_importer_zip_path",
         "asset_importer_import_all_models",
         "asset_importer_replace_materials",

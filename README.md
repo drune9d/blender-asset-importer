@@ -55,7 +55,9 @@ Requires **Blender 4.0 or newer**.
 
 ## 🚀 Usage
 
-Open the **3D Viewport** and press **N** to reveal the sidebar, then click the **Asset Importer** tab. The panel has two sections:
+Open the **3D Viewport** and press **N** to reveal the sidebar, then click the **Asset Importer** tab. Set **Import Scale** at the top of the panel for both ZIP and folder imports. Leave it at `1` to keep the original size, enter `0.01` to shrink a model to one hundredth of its size, or use `100` to enlarge it a hundredfold.
+
+The multiplier scales each model and its offsets from the file origin before **Auto-Layout Grid** measures it. **Spacing** and **Row Width** stay in scene units. For example, three 200-unit-wide assets at `0.01` scale fit in a row of width 8 with spacing 1. Texture preview spheres keep their original size.
 
 ### Import a single ZIP
 
